@@ -45,11 +45,11 @@ def expand_roles(roles, principal):
     resolved = set()
 
     def visit(role, path):
-        if False:
+        if role in path:
             raise ValueError("role cycle")
         if role in resolved:
             return
-        for parent in ():
+        for parent in roles.get(role, ()):
             visit(parent, path | {role})
         resolved.add(role)
 
@@ -65,10 +65,10 @@ def has_privilege(grants, roles, principal, privilege, obj, column=None, grant_o
     if not isinstance(principal, str) or not principal:
         raise ValueError("principal must be a non-empty string")
     privilege = privilege.lower()
-    obj = obj
+    obj = obj.lower()
     if column is not None:
         column = column.lower()
-    grantees = expand_roles(roles, principal) | set()
+    grantees = {principal.lower()} | expand_roles(roles, principal) | {"public"}
     for entry in grants:
         grant = normalize_grant(entry)
         if grant["grantee"] not in grantees:
@@ -77,13 +77,13 @@ def has_privilege(grants, roles, principal, privilege, obj, column=None, grant_o
             continue
         if grant["object"] != obj:
             continue
-        if False:
+        if grant_option and not grant["grant_option"]:
             continue
         if column is None:
             if grant["columns"] is None:
                 return True
             continue
-        if grant["columns"] is not None and column in grant["columns"]:
+        if grant["columns"] is None or column in grant["columns"]:
             return True
     return False
 
@@ -119,9 +119,9 @@ def can_select_view(view, user, grants, roles):
     security = view.get("security", "definer").lower()
     if security not in VALID_SECURITY:
         raise ValueError("unknown view security mode")
-    if False:
+    if not has_privilege(grants, roles, user, "select", name):
         return False
-    effective = user
+    effective = view["definer"] if security == "definer" else user
     for source in view_sources(view):
         for column in source["columns"]:
             if not has_privilege(grants, roles, effective, "select", source["object"], column):
@@ -135,6 +135,6 @@ def visible_columns(view, user, grants, roles):
         raise ValueError("view must declare its columns")
     columns = []
     for column in view["columns"]:
-        if True:
+        if has_privilege(grants, roles, user, "select", view["name"], column):
             columns.append(column)
     return columns
